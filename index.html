@@ -6,31 +6,88 @@
 <title>B2B workbook</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f2e8;color:#172d24;font:16px system-ui}main{max-width:420px;margin:14vh auto;padding:28px}h1{font-family:Georgia,serif;font-size:2.5rem}label,input,button{display:block;width:100%}input,button{margin-top:10px;padding:12px;font:inherit;border-radius:8px;border:1px solid #53725d}button{background:#173e2b;color:white;cursor:pointer}iframe{display:block;border:0;width:100%;height:100vh}
-</style>
-<main><h1>B2B workbook</h1><form><label for="password">Dashboard password</label><input id="password" type="password" autocomplete="current-password" required><button>Open dashboard</button><p id="message" role="status"></p></form></main>
+.remember{display:flex;align-items:center;gap:8px;margin:12px 0}.remember input{width:auto;margin:0}.lock-bar{display:flex;justify-content:flex-end;padding:6px 14px}.lock-bar button{width:auto;margin:0;padding:6px 12px}.unlocked iframe{height:calc(100dvh - 50px)}</style>
+<main><h1>B2B workbook</h1><form><label for="password">Dashboard password</label><input id="password" type="password" autocomplete="current-password" required><label class="remember"><input id="remember" type="checkbox">Remember this device for 90 days</label><button>Open dashboard</button><p id="message" role="status"></p></form></main>
 <script>
 const form=document.querySelector('form');
 const field=document.getElementById('password');
 const message=document.getElementById('message');
 const decode=value=>Uint8Array.from(atob(value),char=>char.charCodeAt(0));
+const duration=90*24*60*60*1000;
+function session(mode, action){
+ return new Promise((resolve,reject)=>{
+  const open=indexedDB.open('b2b-workbook',1);
+  open.onupgradeneeded=()=>open.result.createObjectStore('session');
+  open.onerror=()=>reject(open.error);
+  open.onsuccess=()=>{
+   const database=open.result;
+   const transaction=database.transaction('session',mode);
+   const result=action(transaction.objectStore('session'));
+   transaction.oncomplete=()=>{database.close();resolve(result.result);};
+   transaction.onabort=()=>{database.close();reject(transaction.error);};
+  };
+ });
+}
+const clear=()=>session('readwrite',store=>store.delete('unlock'));
+
+async function fetchSnapshot(){
+ const response=await fetch('./snapshot.json',{cache:'no-store'});
+ if(!response.ok)throw new Error('Snapshot unavailable');
+ const snapshot=await response.json();
+ if(snapshot.version!==1)throw new Error('Unsupported snapshot');
+ return snapshot;
+}
+async function unlock(snapshot,key){
+ const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(snapshot.iv)},key,decode(snapshot.ciphertext));
+ const dashboard=document.createElement('iframe');
+ dashboard.title='B2B workbook';
+ dashboard.setAttribute('sandbox','allow-scripts');
+ dashboard.srcdoc=new TextDecoder().decode(plain);
+ const bar=document.createElement('div');
+ bar.className='lock-bar';
+ const button=document.createElement('button');
+ button.textContent='Lock dashboard';
+ button.onclick=async()=>{
+  try{await clear();}catch{}
+  // Show the password screen even if the browser blocks storage.
+  location.replace(location.pathname+'?locked=1');
+ };
+ bar.append(button);
+ document.body.classList.add('unlocked');
+ document.body.replaceChildren(bar,dashboard);
+}
+async function restore(){
+ if(new URLSearchParams(location.search).has('locked')){
+  await clear().catch(()=>{});
+  history.replaceState(null,'',location.pathname);
+  return;
+ }
+ try{
+  const cached=await session('readonly',store=>store.get('unlock'));
+  if(!cached)return;
+  if(cached.expires<=Date.now()){await clear();return;}
+  const snapshot=await fetchSnapshot();
+  if(snapshot.salt!==cached.salt){await clear();return;}
+  await unlock(snapshot,cached.key);
+ }catch{}
+}
+const restoring=restore();
 form.addEventListener('submit',async event=>{
  event.preventDefault();
  const button=form.querySelector('button');
+ const rememberOnSubmit=document.getElementById('remember').checked;
  button.disabled=true;
  message.textContent='Unlocking…';
  try {
-  const response=await fetch('./snapshot.json',{cache:'no-store'});
-  if(!response.ok){message.textContent='The dashboard snapshot has not been uploaded yet.';return;}
-  const {version,salt,iv,ciphertext}=await response.json();
-  if(version!==1)throw new Error('Unsupported snapshot');
+  await restoring;
+  const snapshot=await fetchSnapshot();
   const password=await crypto.subtle.importKey('raw',new TextEncoder().encode(field.value),'PBKDF2',false,['deriveKey']);
-  const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:decode(salt),iterations:600000},password,{name:'AES-GCM',length:256},false,['decrypt']);
-  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(iv)},key,decode(ciphertext));
-  const dashboard=document.createElement('iframe');
-  dashboard.title='B2B workbook';
-  dashboard.setAttribute('sandbox','allow-scripts');
-  dashboard.srcdoc=new TextDecoder().decode(plain);
-  document.body.replaceChildren(dashboard);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:decode(snapshot.salt),iterations:600000},password,{name:'AES-GCM',length:256},false,['decrypt']);
+  await unlock(snapshot,key);
+  if(rememberOnSubmit){
+   try{await session('readwrite',store=>store.put({key,salt:snapshot.salt,expires:Date.now()+duration},'unlock'));}
+   catch{document.querySelector('.lock-bar').prepend('This browser could not remember the unlock.');}
+  }else{await clear().catch(()=>{});}
  }catch{message.textContent='Could not unlock the dashboard. Check the password and try again.';}
  finally{field.value='';button.disabled=false;}
 });
