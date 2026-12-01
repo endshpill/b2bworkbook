@@ -6,7 +6,7 @@
 <title>B2B workbook</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f2e8;color:#172d24;font:16px system-ui}main{max-width:420px;margin:14vh auto;padding:28px}h1{font-family:Georgia,serif;font-size:2.5rem}label,input,button{display:block;width:100%}input,button{margin-top:10px;padding:12px;font:inherit;border-radius:8px;border:1px solid #53725d}button{background:#173e2b;color:white;cursor:pointer}iframe{display:block;border:0;width:100%;height:100vh}
-.remember{display:flex;align-items:center;gap:8px;margin:12px 0}.remember input{width:auto;margin:0}.lock-bar{display:flex;justify-content:flex-end;padding:6px 14px}.lock-bar button{width:auto;margin:0;padding:6px 12px}.unlocked iframe{height:calc(100dvh - 50px)}</style>
+.remember{display:flex;align-items:center;gap:8px;margin:12px 0}.remember input{width:auto;margin:0}.lock-bar{display:flex;justify-content:flex-end;padding:6px 14px}.lock-bar{align-items:center;gap:12px}.lock-bar a{color:inherit}.lock-bar button{width:auto;margin:0;padding:6px 12px}.unlocked iframe{height:calc(100dvh - 50px)}</style>
 <main><h1>B2B workbook</h1><form><label for="password">Dashboard password</label><input id="password" type="password" autocomplete="current-password" required><label class="remember"><input id="remember" type="checkbox">Remember this device for 90 days</label><button>Open dashboard</button><p id="message" role="status"></p></form></main>
 <script>
 const form=document.querySelector('form');
@@ -37,12 +37,24 @@ async function fetchSnapshot(){
  if(snapshot.version!==1)throw new Error('Unsupported snapshot');
  return snapshot;
 }
+function workbookLink(html){
+ const app=html.match(/<script type="module">import "data:text\/javascript;base64,([A-Za-z0-9+/=]+)"/);
+ if(!app)return null;
+ const appCode=new TextDecoder().decode(decode(app[1]));
+ for(const [,encoded] of appCode.matchAll(/from\s*['"]data:text\/javascript;base64,([A-Za-z0-9+/=]+)['"]/g)){
+  const moduleCode=new TextDecoder().decode(decode(encoded));
+  const source=moduleCode.match(/export const SHEET_URL=['"](https:\/\/docs\.google\.com\/spreadsheets\/d\/[A-Za-z0-9_-]+\/edit)['"]/);
+  if(source)return source[1];
+ }
+ return null;
+}
 async function unlock(snapshot,key){
  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(snapshot.iv)},key,decode(snapshot.ciphertext));
  const dashboard=document.createElement('iframe');
  dashboard.title='B2B workbook';
  dashboard.setAttribute('sandbox','allow-scripts');
- dashboard.srcdoc=new TextDecoder().decode(plain);
+ const dashboardHtml=new TextDecoder().decode(plain);
+ dashboard.srcdoc=dashboardHtml;
  const bar=document.createElement('div');
  bar.className='lock-bar';
  const button=document.createElement('button');
@@ -52,6 +64,15 @@ async function unlock(snapshot,key){
   // Show the password screen even if the browser blocks storage.
   location.replace(location.pathname+'?locked=1');
  };
+ const source=workbookLink(dashboardHtml);
+ if(source){
+  const link=document.createElement('a');
+  link.href=source;
+  link.target='_blank';
+  link.rel='noopener noreferrer';
+  link.textContent='Open source workbook';
+  bar.append(link);
+ }
  bar.append(button);
  document.body.classList.add('unlocked');
  document.body.replaceChildren(bar,dashboard);
