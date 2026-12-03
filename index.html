@@ -52,7 +52,7 @@ async function unlock(snapshot,key){
  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(snapshot.iv)},key,decode(snapshot.ciphertext));
  const dashboard=document.createElement('iframe');
  dashboard.title='B2B workbook';
- dashboard.setAttribute('sandbox','allow-scripts');
+ dashboard.setAttribute('sandbox','allow-scripts allow-popups allow-popups-to-escape-sandbox');
  const dashboardHtml=new TextDecoder().decode(plain);
  dashboard.srcdoc=dashboardHtml;
  const bar=document.createElement('div');
