@@ -48,6 +48,32 @@ function workbookLink(html){
  }
  return null;
 }
+function connectTaskStorage(dashboard){
+ const storageKey='euroaff-b2b:task-statuses:v1';
+ const validId=id=>typeof id==='string' && /^seed-[a-z0-9-]{1,60}$/.test(id);
+ const validStatus=status=>['open','inProgress','done'].includes(status);
+ window.addEventListener('message',event=>{
+  const {data, source, ports}=event;
+  if(source!==dashboard.contentWindow || data?.type!=='b2b-task-status' || ports.length!==1)return;
+  const [reply]=ports;
+  try{
+   const stored=JSON.parse(localStorage.getItem(storageKey) || '{}');
+   const statuses=Object.fromEntries(Object.entries(stored).filter(([id,status])=>validId(id)&&validStatus(status)));
+   if(data.action==='save'){
+    if(!validId(data.id)||!validStatus(data.status))throw new Error('Invalid task status');
+    statuses[data.id]=data.status;
+    localStorage.setItem(storageKey,JSON.stringify(statuses));
+   }else if(data.action!=='load'){
+    throw new Error('Invalid task action');
+   }
+   reply.postMessage({ok:true,statuses});
+  }catch{
+   reply.postMessage({ok:false});
+  }finally{
+   reply.close();
+  }
+ });
+}
 async function unlock(snapshot,key){
  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(snapshot.iv)},key,decode(snapshot.ciphertext));
  const dashboard=document.createElement('iframe');
@@ -55,6 +81,7 @@ async function unlock(snapshot,key){
  dashboard.setAttribute('sandbox','allow-scripts allow-popups allow-popups-to-escape-sandbox');
  const dashboardHtml=new TextDecoder().decode(plain);
  dashboard.srcdoc=dashboardHtml;
+ connectTaskStorage(dashboard);
  const bar=document.createElement('div');
  bar.className='lock-bar';
  const button=document.createElement('button');
