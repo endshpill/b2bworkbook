@@ -79,6 +79,12 @@ function connectTaskStorage(dashboard){
      : null;
     statuses[data.id]={status:data.status,completedOn};
     localStorage.setItem(storageKey,JSON.stringify(statuses));
+   }else if(data.action==='approve'){
+    if(!validId(data.id)||!data.id.startsWith('seed-growth-'))throw new Error('Invalid growth idea');
+    if(!statuses[data.id]){
+     statuses[data.id]={status:'open',completedOn:null};
+     localStorage.setItem(storageKey,JSON.stringify(statuses));
+    }
    }else if(data.action!=='load'){
     throw new Error('Invalid task action');
    }
