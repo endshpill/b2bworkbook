@@ -69,7 +69,17 @@ function connectTaskStorage(dashboard){
     const record=typeof value==='string'?{status:value}:value;
     if(!validId(id)||!validStatus(record?.status))return [];
     const completedOn=record.status==='done'&&/^\d{4}-\d{2}-\d{2}$/.test(record.completedOn)?record.completedOn:null;
-    return [[id,{status:record.status,completedOn}]];
+    const clean={status:record.status,completedOn};
+    if(id.startsWith('seed-growth-')){
+     clean.notes=Array.isArray(record.notes)?record.notes.filter(note=>typeof note==='string').slice(0,20).map(note=>note.slice(0,1000)):[];
+     clean.attachments=Array.isArray(record.attachments)?record.attachments.filter(file=>file&&typeof file.name==='string'&&typeof file.data==='string'&&file.data.length<=1500000).slice(0,5).map(file=>({name:file.name.slice(0,180),type:String(file.type||'application/octet-stream').slice(0,100),size:Number(file.size)||0,data:file.data})):[];
+     clean.prototype=typeof record.prototype==='string'?record.prototype.slice(0,2000):'';
+     clean.title=typeof record.title==='string'?record.title.slice(0,160):'';
+     clean.summary=typeof record.summary==='string'?record.summary.slice(0,400):'';
+     clean.archived=record.archived===true;
+     clean.approved=record.approved!==false;
+    }
+    return [[id,clean]];
    }));
    if(data.action==='save'){
     if(!validId(data.id)||!validStatus(data.status))throw new Error('Invalid task status');
@@ -77,14 +87,36 @@ function connectTaskStorage(dashboard){
     const completedOn=data.status==='done'
      ? (previous?.status==='done' ? previous.completedOn : localDate())
      : null;
-    statuses[data.id]={status:data.status,completedOn};
+    statuses[data.id]={...(previous||{}),status:data.status,completedOn};
     localStorage.setItem(storageKey,JSON.stringify(statuses));
    }else if(data.action==='approve'){
     if(!validId(data.id)||!data.id.startsWith('seed-growth-'))throw new Error('Invalid growth idea');
-    if(!statuses[data.id]){
-     statuses[data.id]={status:'open',completedOn:null};
-     localStorage.setItem(storageKey,JSON.stringify(statuses));
-    }
+    const record=statuses[data.id]||{status:'open',completedOn:null,notes:[],attachments:[],prototype:'',title:'',summary:'',archived:false,approved:false};
+    record.status=validStatus(record.status)?record.status:'open';
+    record.archived=false;
+    record.approved=true;
+    statuses[data.id]=record;
+    localStorage.setItem(storageKey,JSON.stringify(statuses));
+   }else if(['idea-edit','idea-note','idea-attachment','idea-prototype','idea-archive'].includes(data.action)){
+    if(!validId(data.id)||!data.id.startsWith('seed-growth-'))throw new Error('Invalid growth idea');
+    const record=statuses[data.id]||{status:'open',completedOn:null,notes:[],attachments:[],prototype:'',title:'',summary:'',archived:false,approved:false};
+    if(data.action==='idea-edit'){
+     if(typeof data.title!=='string'||!data.title.trim()||data.title.length>160||typeof data.summary!=='string'||data.summary.length>400)throw new Error('Invalid idea edit');
+     record.title=data.title.trim();record.summary=data.summary.trim();
+    }else if(data.action==='idea-note'){
+     if(typeof data.note!=='string'||!data.note.trim()||data.note.length>1000)throw new Error('Invalid note');
+     record.notes=[...(record.notes||[]),data.note.trim()].slice(-20);
+    }else if(data.action==='idea-attachment'){
+     const file=data.attachment;
+     if(!file||typeof file.name!=='string'||!file.name||typeof file.data!=='string'||file.data.length>1500000)throw new Error('Invalid attachment');
+     record.attachments=[...(record.attachments||[]),{name:file.name.slice(0,180),type:String(file.type||'application/octet-stream').slice(0,100),size:Number(file.size)||0,data:file.data}].slice(-5);
+    }else if(data.action==='idea-prototype'){
+     const url=new URL(data.prototype);
+     if(url.protocol!=='https:')throw new Error('Invalid prototype link');
+     record.prototype=url.href;
+    }else record.archived=true;
+    statuses[data.id]=record;
+    localStorage.setItem(storageKey,JSON.stringify(statuses));
    }else if(data.action!=='load'){
     throw new Error('Invalid task action');
    }
@@ -100,7 +132,7 @@ async function unlock(snapshot,key){
  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(snapshot.iv)},key,decode(snapshot.ciphertext));
  const dashboard=document.createElement('iframe');
  dashboard.title='B2B workbook';
- dashboard.setAttribute('sandbox','allow-scripts allow-popups allow-popups-to-escape-sandbox');
+ dashboard.setAttribute('sandbox','allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads');
  const dashboardHtml=new TextDecoder().decode(plain);
  dashboard.srcdoc=dashboardHtml;
  connectTaskStorage(dashboard);
