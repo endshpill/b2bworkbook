@@ -134,7 +134,10 @@ async function unlock(snapshot,key){
  dashboard.title='B2B workbook';
  dashboard.setAttribute('sandbox','allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads');
  const dashboardHtml=new TextDecoder().decode(plain);
- dashboard.srcdoc=dashboardHtml;
+ const startOnStrategy=new URLSearchParams(location.search).get('view')==='strategy';
+ dashboard.srcdoc=startOnStrategy
+  ?dashboardHtml.replace('<body>','<body data-start-view="strategy">')
+  :dashboardHtml;
  connectTaskStorage(dashboard);
  const bar=document.createElement('div');
  bar.className='lock-bar';
