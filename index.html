@@ -8,12 +8,55 @@
 *{box-sizing:border-box}body{margin:0;background:#f1f3f7;color:#14233d;font:16px system-ui}main{max-width:420px;margin:14vh auto;padding:28px}h1{font-family:Georgia,serif;font-size:2.5rem}label,input,button{display:block;width:100%}input,button{margin-top:10px;padding:12px;font:inherit;border-radius:8px;border:1px solid #5879ab}button{background:#213a63;color:white;cursor:pointer}iframe{display:block;border:0;width:100%;height:100vh}
 .remember{display:flex;align-items:center;gap:8px;margin:12px 0}.remember input{width:auto;margin:0}.lock-bar{display:flex;justify-content:flex-end;padding:6px 14px}.lock-bar{align-items:center;gap:12px}.lock-bar a{color:inherit}.lock-bar button{width:auto;margin:0;padding:6px 12px}.unlocked iframe{height:calc(100dvh - 50px)}
 body{background:#f3f5f8;color:#171c27}h1{font-family:inherit;letter-spacing:-.06em}input,button{border-color:#7788a4}button{background:#14233d}input:focus-visible,button:focus-visible,.lock-bar a:focus-visible{outline:2px solid #315b9c;outline-offset:3px}.lock-bar{background:#fff;border-bottom:1px solid #e0e5ef}
+.language-control{display:flex;width:auto;align-items:center;gap:6px;white-space:nowrap;font-size:.875rem}
+.language-control select{font:inherit;color:inherit;background:#fff;border:1px solid #7788a4;border-radius:6px;padding:5px 8px}
+.language-control select:focus-visible{outline:2px solid #315b9c;outline-offset:3px}
+.lock-bar{flex-wrap:wrap}
+main>.language-control{width:max-content;margin-left:auto}
 </style>
-<main><h1>B2B workbook</h1><form><label for="password">Dashboard password</label><input id="password" type="password" autocomplete="current-password" required><label class="remember"><input id="remember" type="checkbox">Remember this device for 90 days</label><button>Open dashboard</button><p id="message" role="status"></p></form></main>
+<main><label class="language-control"><span id="languageLabel">Language</span><select id="workbookLanguage"><option value="en" lang="en">English</option><option value="ru" lang="ru">Русский</option></select></label><h1 id="gateTitle">B2B workbook</h1><form><label for="password">Dashboard password</label><input id="password" type="password" autocomplete="current-password" required><label class="remember"><input id="remember" type="checkbox"><span id="rememberLabel">Remember this device for 90 days</span></label><button>Open dashboard</button><p id="message" role="status"></p></form></main>
 <script>
 const form=document.querySelector('form');
 const field=document.getElementById('password');
 const message=document.getElementById('message');
+const languageControl=document.getElementById('workbookLanguage');
+const languageLabel=document.getElementById('languageLabel');
+const loginTitle=document.getElementById('gateTitle');
+const passwordLabel=form.querySelector('label[for="password"]');
+const rememberLabel=document.getElementById('rememberLabel');
+const openButton=form.querySelector('button');
+const languageStrings={
+ en:{language:'Language',title:'B2B workbook',password:'Dashboard password',remember:'Remember this device for 90 days',open:'Open dashboard',lock:'Lock dashboard',source:'Open source workbook',unlocking:'Unlocking…',failed:'Could not unlock the dashboard. Check the password and try again.',rememberError:'This browser could not remember the unlock.'},
+ ru:{language:'Язык',title:'Рабочая книга B2B',password:'Пароль',remember:'Запомнить это устройство на 90 дней',open:'Открыть книгу',lock:'Заблокировать книгу',source:'Открыть таблицу-источник',unlocking:'Открываем книгу…',failed:'Не удалось открыть книгу. Проверьте пароль и попробуйте ещё раз.',rememberError:'Браузер не смог сохранить доступ к книге.'}
+};
+const languageKey='euroaff-b2b:language';
+const validLanguage=value=>value==='ru'?'ru':'en';
+let language='en', activeDashboard, lockButton, sourceLink, unlockMessage;
+try{language=validLanguage(localStorage.getItem(languageKey));}catch{}
+function paintLanguage(){
+ const copy=languageStrings[language];
+ document.documentElement.lang=language;
+ document.title=copy.title;
+ languageControl.value=language;
+ languageLabel.textContent=copy.language;
+ loginTitle.textContent=copy.title;
+ passwordLabel.textContent=copy.password;
+ rememberLabel.textContent=copy.remember;
+ openButton.textContent=copy.open;
+ if(unlockMessage)message.textContent=copy[unlockMessage];
+ if(lockButton)lockButton.textContent=copy.lock;
+ if(sourceLink)sourceLink.textContent=copy.source;
+ if(activeDashboard){
+  activeDashboard.title=copy.title;
+  activeDashboard.contentWindow?.postMessage({type:'b2b-workbook-language',language},'*');
+ }
+}
+languageControl.addEventListener('change',()=>{
+ language=validLanguage(languageControl.value);
+ try{localStorage.setItem(languageKey,language);}catch{}
+ paintLanguage();
+});
+paintLanguage();
 const decode=value=>Uint8Array.from(atob(value),char=>char.charCodeAt(0));
 const duration=90*24*60*60*1000;
 function session(mode, action){
@@ -135,14 +178,15 @@ async function unlock(snapshot,key){
  dashboard.setAttribute('sandbox','allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads');
  const dashboardHtml=new TextDecoder().decode(plain);
  const startOnStrategy=new URLSearchParams(location.search).get('view')==='strategy';
- dashboard.srcdoc=startOnStrategy
-  ?dashboardHtml.replace('<body>','<body data-start-view="strategy">')
-  :dashboardHtml;
+ const startAttributes=startOnStrategy?' data-start-view="strategy"':'';
+ dashboard.srcdoc=dashboardHtml.replace('<body>','<body data-language="'+language+'"'+startAttributes+'>');
+ activeDashboard=dashboard;
+ dashboard.addEventListener('load',paintLanguage);
  connectTaskStorage(dashboard);
  const bar=document.createElement('div');
  bar.className='lock-bar';
  const button=document.createElement('button');
- button.textContent='Lock dashboard';
+ lockButton=button;
  button.onclick=async()=>{
   try{await clear();}catch{}
   // Show the password screen even if the browser blocks storage.
@@ -154,12 +198,13 @@ async function unlock(snapshot,key){
   link.href=source;
   link.target='_blank';
   link.rel='noopener noreferrer';
-  link.textContent='Open source workbook';
+  sourceLink=link;
   bar.append(link);
  }
- bar.append(button);
+ bar.append(languageControl.closest('label'),button);
  document.body.classList.add('unlocked');
  document.body.replaceChildren(bar,dashboard);
+ paintLanguage();
 }
 async function restore(){
  if(new URLSearchParams(location.search).has('locked')){
@@ -182,7 +227,8 @@ form.addEventListener('submit',async event=>{
  const button=form.querySelector('button');
  const rememberOnSubmit=document.getElementById('remember').checked;
  button.disabled=true;
- message.textContent='Unlocking…';
+ unlockMessage='unlocking';
+ paintLanguage();
  try {
   await restoring;
   const snapshot=await fetchSnapshot();
@@ -191,9 +237,9 @@ form.addEventListener('submit',async event=>{
   await unlock(snapshot,key);
   if(rememberOnSubmit){
    try{await session('readwrite',store=>store.put({key,salt:snapshot.salt,expires:Date.now()+duration},'unlock'));}
-   catch{document.querySelector('.lock-bar').prepend('This browser could not remember the unlock.');}
+   catch{document.querySelector('.lock-bar').prepend(languageStrings[language].rememberError);}
   }else{await clear().catch(()=>{});}
- }catch{message.textContent='Could not unlock the dashboard. Check the password and try again.';}
+ }catch{unlockMessage='failed';paintLanguage();}
  finally{field.value='';button.disabled=false;}
 });
 </script>
