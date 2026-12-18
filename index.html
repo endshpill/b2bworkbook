@@ -173,6 +173,7 @@ function connectTaskStorage(dashboard){
 }
 const arenaVenueParagraph=/(&lt;div class=&quot;arena-intro&quot;&gt;[^"]*?)\s*&lt;p class=&quot;muted&quot;&gt;Площадка [^"\n]*?&lt;\/p&gt;(?=\s*&lt;\/div&gt;)/;
 const arenaPropertyParagraph=/\s*&lt;p&gt;&lt;strong&gt;Château d’Ell\.&lt;\/strong&gt;[^"\n]*?&lt;\/p&gt;/;
+const arenaFranchiseExample=/\s*&lt;p class=&quot;callout small&quot;&gt;Если франшиза возьмёт [^"\n]*?&lt;\/p&gt;/;
 const overviewFilterStyles=`<style id="overview-filter-style">
 .filters{
   display:grid;
@@ -232,6 +233,7 @@ async function unlock(snapshot,key){
  dashboard.srcdoc=dashboardHtml
   .replace(arenaVenueParagraph,'$1')
   .replace(arenaPropertyParagraph,'')
+  .replace(arenaFranchiseExample,'')
   .replace('</head>',()=>overviewFilterStyles+'</head>')
   .replace('<body>','<body data-language="'+language+'"'+startAttributes+'>');
  activeDashboard=dashboard;
