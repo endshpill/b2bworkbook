@@ -234,6 +234,7 @@ async function unlock(snapshot,key){
   .replace(arenaVenueParagraph,'$1')
   .replace(arenaPropertyParagraph,'')
   .replace(arenaFranchiseExample,'')
+  .replaceAll("&lt;span class=&quot;tile-foot&quot;&gt;Для маржи 70%&lt;/span&gt;",'')
   .replace('</head>',()=>overviewFilterStyles+'</head>')
   .replace('<body>','<body data-language="'+language+'"'+startAttributes+'>');
  activeDashboard=dashboard;
