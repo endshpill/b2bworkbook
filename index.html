@@ -272,6 +272,8 @@ async function unlock(snapshot,key){
  const startOnStrategy=new URLSearchParams(location.search).get('view')==='strategy';
  const startAttributes=startOnStrategy?' data-start-view="strategy"':'';
  dashboard.srcdoc=addPublicReferences(dashboardHtml)
+  .replaceAll(/Ещё (\d+) гостей в день дают (€[\d ]+) в год до постоянных расходов\./g,'Каждые дополнительные $1 гостей в день увеличивают годовую операционную прибыль на $2 при неизменных постоянных расходах.')
+  .replaceAll(/Ten more daily guests add (€[\d,]+) a year before fixed costs\./g,'An extra 10 guests a day increase annual operating profit by $1 if fixed costs stay the same.')
   .replace(arenaVenueParagraph,'$1')
   .replace(arenaPropertyParagraph,'')
   .replace(arenaFranchiseExample,'')
