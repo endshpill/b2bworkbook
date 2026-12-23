@@ -171,10 +171,16 @@ function connectTaskStorage(dashboard){
   }
  });
 }
+const referenceImageHosts="https://cms.swiftrfp.org https://cdn.venuescanner.com https://img.peerspace.com https://media.yatzer.com https://images.squarespace-cdn.com https://framerusercontent.com https://www.cityu.edu.hk";
+function allowReferencePhotos(html){
+ // Keep all other directives unchanged.
+ return html.replace(/<meta\b[^>]*http-equiv=["']Content-Security-Policy["'][^>]*>/gi,meta=>
+  meta.replace(/\bimg-src\s+([^;"<>]*)/i,(_,sources)=>'img-src '+sources.trim()+' '+referenceImageHosts));
+}
 function addPublicReferences(html){
  const frame=/(<iframe loading="lazy" title="Стратегия роста B2B" sandbox="[^"]+" srcdoc=")([^"]+)("><\/iframe>)/;
- return html.replace(frame,(original,start,encoded,end)=>{
- const page=encoded.replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&quot;','"').replaceAll('&amp;','&');
+ return allowReferencePhotos(html).replace(frame,(original,start,encoded,end)=>{
+ const page=allowReferencePhotos(encoded.replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&quot;','"').replaceAll('&amp;','&'));
  const marker='<div class="band"><details><summary>Другие объекты для покупки</summary>';
  const pos=page.indexOf(marker), stop=page.indexOf('</details></div>',pos);
  const dict='const translations = {';
@@ -325,7 +331,7 @@ function addPublicReferences(html){
  }
 
 
- const refPhoto=(url,source,place,en,ru,wide=false)=>'<figure class="ref-photo'+(wide?' ref-wide':'')+'"><a class="ref-photo-image" href="'+source+'" target="_blank" rel="noopener noreferrer"><img src="'+url+'" alt="'+place+'" loading="lazy" decoding="async" referrerpolicy="no-referrer"></a><figcaption><a href="'+source+'" target="_blank" rel="noopener noreferrer">'+place+'</a><span>'+t(en,ru)+'</span></figcaption></figure>';
+ const refPhoto=(url,source,place,en,ru,wide=false)=>'<figure class="ref-photo'+(wide?' ref-wide':'')+'"><a class="ref-photo-image" href="'+source+'" target="_blank" rel="noopener noreferrer"><img src="'+url+'" alt="'+place+'" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.style.display=&quot;none&quot;"></a><figcaption><a href="'+source+'" target="_blank" rel="noopener noreferrer">'+place+'</a><span>'+t(en,ru)+'</span></figcaption></figure>';
  const refGallery=(photos)=>'<div class="band ref-gallery">'+label('International visual references','Международные визуальные примеры')+'<div class="ref-grid">'+photos.join('')+'</div></div>';
  const arenaGallery=refGallery([
  refPhoto('https://cms.swiftrfp.org/media/storage/cms/1/files/1637/ES-Arlington-Arena-Overhead-Wide.jpg','https://arlingtonconventioncenter.org/','Esports Stadium Arlington · USA','International tournament venue, stage and spectators','Международная арена, сцена и зрительские трибуны',true),
