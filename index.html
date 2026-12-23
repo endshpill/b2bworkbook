@@ -171,16 +171,10 @@ function connectTaskStorage(dashboard){
   }
  });
 }
-const referenceImageHosts="https://cms.swiftrfp.org https://cdn.venuescanner.com https://img.peerspace.com https://media.yatzer.com https://images.squarespace-cdn.com https://framerusercontent.com https://www.cityu.edu.hk";
-function allowReferencePhotos(html){
- // Keep all other directives unchanged.
- return html.replace(/<meta\b[^>]*http-equiv=["']Content-Security-Policy["'][^>]*>/gi,meta=>
-  meta.replace(/\bimg-src\s+([^;"<>]*)/i,(_,sources)=>'img-src '+sources.trim()+' '+referenceImageHosts));
-}
 function addPublicReferences(html){
  const frame=/(<iframe loading="lazy" title="Стратегия роста B2B" sandbox="[^"]+" srcdoc=")([^"]+)("><\/iframe>)/;
- return allowReferencePhotos(html).replace(frame,(original,start,encoded,end)=>{
- const page=allowReferencePhotos(encoded.replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&quot;','"').replaceAll('&amp;','&'));
+ return html.replace(frame,(original,start,encoded,end)=>{
+ const page=encoded.replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&quot;','"').replaceAll('&amp;','&');
  const marker='<div class="band"><details><summary>Другие объекты для покупки</summary>';
  const pos=page.indexOf(marker), stop=page.indexOf('</details></div>',pos);
  const dict='const translations = {';
@@ -331,24 +325,6 @@ function addPublicReferences(html){
  }
 
 
- const refPhoto=(url,source,place,en,ru,wide=false)=>'<figure class="ref-photo'+(wide?' ref-wide':'')+'"><a class="ref-photo-image" href="'+source+'" target="_blank" rel="noopener noreferrer"><img src="'+url+'" alt="'+place+'" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.style.display=&quot;none&quot;"></a><figcaption><a href="'+source+'" target="_blank" rel="noopener noreferrer">'+place+'</a><span>'+t(en,ru)+'</span></figcaption></figure>';
- const refGallery=(photos)=>'<div class="band ref-gallery">'+label('International visual references','Международные визуальные примеры')+'<div class="ref-grid">'+photos.join('')+'</div></div>';
- const arenaGallery=refGallery([
- refPhoto('https://cms.swiftrfp.org/media/storage/cms/1/files/1637/ES-Arlington-Arena-Overhead-Wide.jpg','https://arlingtonconventioncenter.org/','Esports Stadium Arlington · USA','International tournament venue, stage and spectators','Международная арена, сцена и зрительские трибуны',true),
- refPhoto('https://cdn.venuescanner.com/photos/TH2Fn/148332dd4bb3a0222c1eed59f0151abe.jpg','https://www.venuescanner.com/gb/venues/london/shoreditch/book/platform-shoreditch/the-squad-bay','Platform Shoreditch · London','Premium gaming club','Премиальный игровой клуб'),
- refPhoto('https://img.peerspace.com/image/upload/f_auto%2Cq_auto%2Cdpr_auto%2Cw_3840/df8lzcxm0olcaa2qsm6o','https://www.peerspace.com/uk/pages/listings/687e53b84535bc3c7eaadbce','Platform · London','Gaming bar and hospitality','Игровой бар и ресторанная инфраструктура')
- ]);
- const creatorGallery=refGallery([
- refPhoto('https://media.yatzer.com/7_the_lighthouse_venice_beach_usa_warkentin_associates_photo_yoshihiro_makino_yatzer.jpg','https://www.yatzer.com/the-lighthouse-venice-beach-warkentin-associates','The Lighthouse · Venice Beach','Creative campus · architectural reference','Креативный кампус · архитектурный ориентир',true),
- refPhoto('https://images.squarespace-cdn.com/content/v1/65bbaf55979e1834a2689d09/2d337c68-59e5-4f4c-8d30-102fecde6e5f/Lighthouse_Brooklyn_011926_0230_V3.jpg','https://www.bencharchitecture.com/lighthouse','The Lighthouse · Brooklyn','Adjacent professional recording studios','Смежные профессиональные студии записи'),
- refPhoto('https://framerusercontent.com/images/djgIrP8dUeBzdlumqNqX0fjxc.jpg?height=1080&width=1920','https://podcasthouse.uk/','Podcast House · London','Premium multicamera interview studio','Премиальная студия многокамерных интервью'),
- refPhoto('https://images.squarespace-cdn.com/content/v1/696c9af430afef534dcc5cb1/b51e6d04-6db7-481c-a547-6285ae37e8d8/dubaipod.jpg','https://www.dubaipodcastagency.ae/','Dubai Podcast Agency · Dubai','Flexible brand content production sets','Гибкие площадки для производства брендового контента'),
- refPhoto('https://www.cityu.edu.hk/mainland/-/media/project/cityuhk/admin-department/mainland/collegemajor-cbm/collegemajor-scm/scmintro0.jpg?hash=78C1D17B667B98FE83ABA28AF274BC87&rev=cdc88519d7d846ee9872bc71af2e69d2','https://www.cityu.edu.hk/mainland/collegemajor_scm','City University · Hong Kong','Collaborative digital media lab reference','Пример совместной работы в цифровой медиа-лаборатории')
- ]);
- const arenaVisualMarker='<div class="band"><h3>Один проект. Две площадки.</h3>';
- const creatorVisualMarker='<div class="band"><div class="cap">Формат проекта</div>';
- output=output.replace(arenaVisualMarker,()=>arenaGallery+arenaVisualMarker).replace(creatorVisualMarker,()=>creatorGallery+creatorVisualMarker);
- output=output.replace('</head>',()=>'<style>#plan-7 .ref-grid,#plan-4 .ref-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:18px}#plan-7 figure.ref-photo,#plan-4 figure.ref-photo{min-width:0;margin:0;padding:0;overflow:hidden}#plan-7 .ref-wide,#plan-4 .ref-wide{grid-column:1/-1}#plan-7 .ref-photo img,#plan-4 .ref-photo img{width:100%;aspect-ratio:16/10;display:block;object-fit:cover;background:#212124;border-radius:0}#plan-7 .ref-wide img,#plan-4 .ref-wide img{aspect-ratio:16/8}#plan-7 .ref-photo-image,#plan-4 .ref-photo-image{display:block}#plan-7 .ref-photo-image:after,#plan-4 .ref-photo-image:after{content:none}#plan-7 .ref-photo figcaption,#plan-4 .ref-photo figcaption{font-size:13px;line-height:1.5;padding-top:8px;color:#ddd}#plan-7 .ref-photo figcaption span,#plan-4 .ref-photo figcaption span{display:block;font-size:12px;color:#aaa}@container(max-width:620px){#plan-7 .ref-grid,#plan-4 .ref-grid{grid-template-columns:1fr;gap:14px}}</style></head>');
  const updated=output.replace(dict,()=>dict+JSON.stringify(terms).slice(1,-1)+',');
  return start+updated.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;')+end;
  });
